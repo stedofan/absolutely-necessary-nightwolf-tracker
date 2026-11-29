@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T01:58:00Z",
+  "title": "Design System: ANNT",
+  "extensions": {
+    "breakpoints": [{ "name": "mobile", "value": "700px" }]
+  },
+  "components": [
+    { "name": "Primary button", "kind": "button", "refersTo": "button-primary", "description": "Primary connection action.", "html": "<button class=\"ds-primary\">Verbinden</button>", "css": ".ds-primary{background:#6650af;color:#fff;border:1px solid #6650af;border-radius:8px;padding:10px 15px;font:650 13px system-ui}.ds-primary:hover{background:#51408e}.ds-primary:focus-visible{outline:3px solid #7258cb;outline-offset:3px}" },
+    { "name": "Text input", "kind": "input", "description": "Twitch username field.", "html": "<input class=\"ds-input\" aria-label=\"Twitch-Benutzername\" placeholder=\"Dein Twitch-Benutzername\">", "css": ".ds-input{border:1px solid #cbc7d4;border-radius:8px;padding:11px 12px;color:#24232b;background:#fff;font:14px system-ui}.ds-input:focus-visible{outline:3px solid #7258cb;outline-offset:3px}" },
+    { "name": "Timer panel", "kind": "card", "description": "A timer and its latest result.", "html": "<section class=\"ds-timer\"><strong>Angeln</strong><p class=\"ds-time\">--:--:--</p><span>Noch keine Daten</span></section>", "css": ".ds-timer{background:#fff;border:1px solid #e4e1eb;border-radius:16px;padding:28px 30px;color:#24232b;font:14px system-ui}.ds-time{font-size:48px;font-weight:650;font-variant-numeric:tabular-nums;margin:40px 0 13px}.ds-timer span{color:#696575;font-size:13px}" }
+  ],
+  "narrative": { "overview": "A quiet, light interface gives the two timers priority. Connection is readily available; settings and activity are secondary. State labels distinguish confirmed, unknown, and estimated cooldowns.", "keyCharacteristics": ["Two prominent timers", "Light surfaces", "Explicit uncertainty"], "rules": [], "dos": ["Do keep the two timers immediately visible.", "Do label uncertain estimates and unknown states explicitly.", "Do keep secondary actions accessible without dominating the timers."], "donts": ["Don't present an uncertain elapsed estimate as ready."] }
+}
