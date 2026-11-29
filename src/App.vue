@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Activity, Coins, Fish, Heart, Hexagon, LayoutDashboard, Package, Radio, Settings, Sparkles } from 'lucide-vue-next'
+import { computed, nextTick, ref } from 'vue'
+import { Fish, Package, Settings, ChevronDown, ExternalLink } from 'lucide-vue-next'
 import { useTrackerStore } from './stores/tracker'
 
 const tracker = useTrackerStore()
 const username = ref(tracker.username)
 const showSettings = ref(false)
+const skipOnboarding = ref(false)
+const timerHeading = ref<HTMLElement | null>(null)
+const showOnboarding = computed(() => !tracker.username && tracker.mode !== 'demo' && !skipOnboarding.value)
 const collectionUsername = computed(() => {
   const name = (tracker.username || username.value).trim().replace(/^@/, '')
   return /^[a-z0-9_]{1,25}$/i.test(name) ? encodeURIComponent(name) : ''
@@ -26,50 +29,63 @@ function timerState(readyAt: number | null, uncertain: boolean) {
 function lastSeen(timestamp: number | null) {
   return timestamp === null ? 'Noch kein Eintrag' : new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(timestamp)
 }
-function connect() {
+async function connect() {
   const value = username.value.trim()
-  if (value) tracker.connect(value)
+  if (!value) return
+  const wasOnboarding = showOnboarding.value
+  tracker.connect(value)
+  if (wasOnboarding && tracker.username) {
+    await nextTick()
+    timerHeading.value?.focus()
+  }
 }
 </script>
 
 <template>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Hauptnavigation">
-      <a class="brand" href="#dashboard" aria-label="ANNT Dashboard">
-        <span class="brand-mark" aria-hidden="true"><Hexagon /></span>
-        <span><strong>ANNT<span class="brand-dot">.</span></strong><small>NIGHTWOLF TRACKER</small></span>
-      </a>
-      <div class="nav-caption">ÜBERSICHT</div>
-      <nav class="nav-list">
-        <a class="nav-item active" href="#dashboard"><LayoutDashboard class="nav-icon" aria-hidden="true" /> Dashboard <span class="nav-current"></span></a>
-        <a class="nav-item" href="#fishing"><Fish class="nav-icon" aria-hidden="true" /> Fishing Division</a>
-        <a class="nav-item" href="#loot"><Package class="nav-icon" aria-hidden="true" /> Loot Division</a>
-        <a class="nav-item" href="#connection"><Radio class="nav-icon" aria-hidden="true" /> Verbindung</a>
-      </nav>
-      <div class="sidebar-bottom"><Sparkles class="mini-orbit" aria-hidden="true" /><div><strong>Für das Wolfpack.</strong><p>Gebaut für deinen nächsten Einsatz.</p></div></div>
-    </aside>
-
-    <div class="workspace" id="dashboard">
-      <header class="topbar">
-        <div class="breadcrumb"><span>ANNT</span><span class="slash">/</span> Dashboard</div>
-        <div class="top-actions"><span class="top-status"><i :class="{ online: tracker.status === 'connected' }"></i>{{ statusText }}</span><button class="icon-button" type="button" aria-label="Einstellungen" :aria-expanded="showSettings" @click="showSettings = !showSettings"><Settings aria-hidden="true" /></button><span class="avatar" aria-hidden="true">W</span></div>
-      </header>
-
-      <main class="content">
-        <section class="intro"><div><div class="system-label"><span></span> DEIN PERSÖNLICHES COMMAND CENTER</div><h1>Willkommen im <span>Wolfpack.</span></h1><p>Dein Überblick für alles, was im Stream zählt.</p></div><div class="system-tag"><span class="status-dot"></span> SYSTEM ONLINE <span class="tag-divider">/</span> ANNT v1.0</div></section>
-
-        <section v-if="showSettings" class="settings-panel" aria-label="Einstellungen"><div><h2>Einstellungen</h2><p>Lege fest, wie du benachrichtigt werden möchtest.</p></div><label class="toggle-row"><span>Sound</span><input type="checkbox" :checked="tracker.settings.sound" @change="tracker.setSound(($event.target as HTMLInputElement).checked)"></label><label class="toggle-row"><span>Benachrichtigungen</span><input type="checkbox" :checked="tracker.settings.notifications" @change="tracker.setNotifications(($event.target as HTMLInputElement).checked)"></label><button class="text-button" type="button" @click="tracker.resetTimer('fish')">Angel-Timer zurücksetzen</button><button class="text-button" type="button" @click="tracker.resetTimer('pack')">Pack-Timer zurücksetzen</button><button class="text-button" type="button" @click="tracker.reset()">Tracker zurücksetzen</button></section>
-
-        <div class="section-heading"><div><h2>Deine Divisionen</h2><p>Alle Systeme und Cooldowns auf einen Blick.</p></div><span class="section-meta">LIVE-ÜBERSICHT <span>✳</span></span></div>
-        <div class="division-grid">
-          <section class="division fishing" id="fishing" aria-labelledby="fishing-title"><div class="division-top"><div class="division-icon fish-icon" aria-hidden="true"><Fish /></div><span class="division-index">DIVISION / 01</span><span class="division-badge">FISHING</span></div><h3 id="fishing-title">Fishing Division</h3><p class="division-description">Der nächste große Fang wartet schon.</p><div class="timer-area"><div class="timer-label"><span>ANGEL COOLDOWN</span><span class="timer-state"><i></i>{{ timerState(tracker.fish.readyAt, tracker.fish.uncertain) }}</span></div><div class="timer">{{ remaining(tracker.fish.readyAt) }}</div><div class="timer-units"><span>STUNDEN</span><span>MINUTEN</span><span>SEKUNDEN</span></div><div class="timer-track"><span :class="{ ready: !tracker.fish.uncertain && tracker.fish.readyAt !== null && tracker.fish.readyAt <= tracker.now }"></span></div></div><div class="division-footer"><div><span>LETZTER FANG</span><strong>{{ tracker.fish.lastResult || 'Noch kein Fang' }}</strong><small>{{ lastSeen(tracker.fish.lastAt) }}</small></div><a v-if="collectionUsername" :href="`https://rebot.einfachriggo.com/kanal/nightwolf_ger/angeln/${collectionUsername}`" target="_blank" rel="noopener noreferrer">Zur Sammlung <span aria-hidden="true">↗</span></a><span v-else>Benutzername benötigt</span></div></section>
-          <section class="division loot" id="loot" aria-labelledby="loot-title"><div class="division-top"><div class="division-icon loot-icon" aria-hidden="true"><Package /></div><span class="division-index">DIVISION / 02</span><span class="division-badge">LOOT</span></div><h3 id="loot-title">Loot Division</h3><p class="division-description">Deine nächste Karte ist zum Greifen nah.</p><div class="timer-area"><div class="timer-label"><span>PACK COOLDOWN</span><span class="timer-state"><i></i>{{ timerState(tracker.pack.readyAt, tracker.pack.uncertain) }}</span></div><div class="timer">{{ remaining(tracker.pack.readyAt) }}</div><div class="timer-units"><span>STUNDEN</span><span>MINUTEN</span><span>SEKUNDEN</span></div><div class="timer-track"><span :class="{ ready: !tracker.pack.uncertain && tracker.pack.readyAt !== null && tracker.pack.readyAt <= tracker.now }"></span></div></div><div class="division-footer"><div><span>LETZTE KARTE</span><strong>{{ tracker.pack.lastResult || 'Noch keine Karte' }}</strong><small>{{ lastSeen(tracker.pack.lastAt) }}</small></div><a v-if="collectionUsername" :href="`https://rebot.einfachriggo.com/kanal/nightwolf_ger/kartenpacks/${collectionUsername}`" target="_blank" rel="noopener noreferrer">Zur Sammlung <span aria-hidden="true">↗</span></a><span v-else>Benutzername benötigt</span></div></section>
-        </div>
-
-        <div class="lower-grid"><section class="mission panel" aria-labelledby="mission-title"><div class="panel-heading"><div><h2 id="mission-title">Mission Control</h2><p>Deine Aktivitäten im Überblick.</p></div><Activity class="panel-symbol" aria-hidden="true" /></div><div class="stats"><div><span class="stat-icon cyan"><Fish aria-hidden="true" /></span><div><span>FÄNGE</span><strong>{{ tracker.stats.fish }}</strong></div></div><div><span class="stat-icon green"><Package aria-hidden="true" /></span><div><span>PACKS</span><strong>{{ tracker.stats.pack }}</strong></div></div><div><span class="stat-icon gold"><Coins aria-hidden="true" /></span><div><span>NIGHTCOINS ERHALTEN</span><strong>{{ tracker.stats.nightcoins }}</strong></div></div></div><div class="mission-foot"><span><i></i> {{ tracker.queue === 'fish' ? 'Angeln: in der Warteschlange' : tracker.queue === 'pack' ? 'Pack: in der Warteschlange' : tracker.queue === 'ambiguous' ? 'In der Warteschlange · Aktion unbekannt' : 'Warteschlangenstatus unbekannt' }}</span><button class="text-button" type="button" @click="tracker.reset()">Zurücksetzen <span aria-hidden="true">↻</span></button></div></section>
-          <section class="connection panel" id="connection" aria-labelledby="connection-title"><div class="panel-heading"><div><h2 id="connection-title">Wolfpack Connection</h2><p>Verbinde dich mit dem Stream.</p></div><span class="connection-indicator" :class="{ connected: tracker.status === 'connected' }"><i></i>{{ statusText }}</span></div><form class="connect-form" @submit.prevent="connect"><label for="username">TWITCH BENUTZERNAME</label><div class="input-row"><input id="username" v-model="username" autocomplete="username" placeholder="Dein Twitch-Name" pattern="@?[A-Za-z0-9_]{1,25}" title="1 bis 25 Buchstaben, Zahlen oder Unterstriche" :disabled="isConnected"><button v-if="!isConnected" class="primary-button" type="submit" :disabled="!username.trim()">Verbinden <span aria-hidden="true">→</span></button><button v-else class="secondary-button" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.disconnect()">Trennen</button></div></form><div class="connection-foot"><span>Kein Stream verfügbar?</span><button class="text-button" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.startDemo()">{{ tracker.mode === 'demo' ? 'Demo beenden' : 'Demo starten' }} <span aria-hidden="true">↗</span></button></div></section></div>
-        <footer class="footer"><span><Sparkles class="footer-mark" aria-hidden="true" /> ANNT <span class="footer-separator">/</span> ABSOLUTELY NECESSARY NIGHTWOLF TRACKER</span><span>MADE FOR THE WOLFPACK <Heart class="heart" aria-hidden="true" /></span></footer>
-      </main>
-    </div>
+  <div class="shell">
+    <header class="header">
+      <a class="brand" href="#main"><span class="brand-icon">N</span><span>ANNT<small>Nightwolf Tracker</small></span></a>
+      <div class="header-actions"><span class="connection-status"><span class="dot" :class="{ active: tracker.status === 'connected' }"></span>{{ statusText }}</span><button class="settings-button" type="button" aria-label="Einstellungen" :aria-expanded="showSettings" aria-controls="settings" @click="showSettings = !showSettings"><Settings :size="18" aria-hidden="true" /><span>Einstellungen</span></button></div>
+    </header>
+    <main id="main" class="main">
+      <section v-if="showOnboarding" class="onboarding" aria-labelledby="welcome-title">
+        <h1 id="welcome-title">Wie heißt du auf Twitch?</h1>
+        <p>Gib deinen Benutzernamen ein, um deine Angel- und Kartenpack-Timer zu sehen.</p>
+        <form class="onboarding-form" @submit.prevent="connect">
+          <label for="onboarding-username">Twitch-Benutzername</label>
+          <input id="onboarding-username" v-model="username" autocomplete="username" placeholder="Dein Twitch-Benutzername" pattern="@?[A-Za-z0-9_]{1,25}" title="1 bis 25 Buchstaben, Zahlen oder Unterstriche" required>
+          <p class="onboarding-hint">Nur dein Name – kein Passwort und kein Twitch-Login nötig.</p>
+          <button class="primary" type="submit">Timer anzeigen</button>
+        </form>
+        <div class="onboarding-options"><button class="close" type="button" @click="tracker.startDemo()">Demo ausprobieren</button><button class="close" type="button" @click="skipOnboarding = true">Ohne Verbindung ansehen</button></div>
+      </section>
+      <div v-else class="intro"><h1 ref="timerHeading" tabindex="-1">Deine Timer</h1><p>Alles im Blick, während du den Stream schaust.</p></div>
+      <div v-if="!showOnboarding" class="timers">
+        <section class="timer-card" aria-labelledby="fish-title">
+          <div class="timer-heading">
+            <span class="icon fish"><Fish :size="22" aria-hidden="true" /></span>
+            <div><h2 id="fish-title">Angeln</h2><p>Fishing Division</p></div>
+          </div>
+          <div class="time" :aria-label="`Angel-Timer: ${remaining(tracker.fish.readyAt)}`">{{ remaining(tracker.fish.readyAt) }}</div>
+          <p class="state" :class="{ ready: !tracker.fish.uncertain && tracker.fish.readyAt !== null && tracker.fish.readyAt <= tracker.now }"><span class="dot"></span>{{ timerState(tracker.fish.readyAt, tracker.fish.uncertain) }}</p>
+          <div class="last-result"><span>Letzter Fang</span><strong>{{ tracker.fish.lastResult || 'Noch kein Fang' }}</strong><small v-if="tracker.fish.lastAt">{{ lastSeen(tracker.fish.lastAt) }}</small></div>
+          <a v-if="collectionUsername" class="collection" :href="`https://rebot.einfachriggo.com/kanal/nightwolf_ger/angeln/${collectionUsername}`" target="_blank" rel="noopener noreferrer">Fischsammlung ansehen <ExternalLink :size="14" aria-hidden="true" /></a><span v-else class="collection muted">Für die Sammlung Benutzername eingeben</span>
+        </section>
+        <section class="timer-card" aria-labelledby="pack-title">
+          <div class="timer-heading">
+            <span class="icon pack"><Package :size="22" aria-hidden="true" /></span>
+            <div class="pack-heading"><h2 id="pack-title">Kartenpack</h2></div>
+          </div>
+          <div class="time" :aria-label="`Pack-Timer: ${remaining(tracker.pack.readyAt)}`">{{ remaining(tracker.pack.readyAt) }}</div>
+          <p class="state" :class="{ ready: !tracker.pack.uncertain && tracker.pack.readyAt !== null && tracker.pack.readyAt <= tracker.now }"><span class="dot"></span>{{ timerState(tracker.pack.readyAt, tracker.pack.uncertain) }}</p>
+          <div class="last-result"><span>Letzte Karte</span><strong>{{ tracker.pack.lastResult || 'Noch keine Karte' }}</strong><small v-if="tracker.pack.lastAt">{{ lastSeen(tracker.pack.lastAt) }}</small></div>
+          <a v-if="collectionUsername" class="collection" :href="`https://rebot.einfachriggo.com/kanal/nightwolf_ger/kartenpacks/${collectionUsername}`" target="_blank" rel="noopener noreferrer">Kartensammlung ansehen <ExternalLink :size="14" aria-hidden="true" /></a><span v-else class="collection muted">Für die Sammlung Benutzername eingeben</span>
+        </section>
+      </div>
+      <section v-if="!showOnboarding" class="connect" aria-labelledby="connect-title"><div><h2 id="connect-title">Mit dem Stream verbinden</h2><p>Nur mitlesen. Kein Twitch-Login nötig.</p><p v-if="tracker.status === 'reconnecting'" role="status">Verbindung unterbrochen. Ein neuer Versuch läuft; du kannst auch trennen und erneut verbinden.</p></div><form class="connect-form" @submit.prevent="connect"><label class="sr-only" for="username">Twitch-Benutzername</label><input id="username" v-model="username" autocomplete="username" placeholder="Dein Twitch-Benutzername" pattern="@?[A-Za-z0-9_]{1,25}" title="1 bis 25 Buchstaben, Zahlen oder Unterstriche" :disabled="isConnected"><button v-if="!isConnected" class="primary" type="submit" :disabled="!username.trim()">Verbinden</button><button v-else class="secondary" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.disconnect()">Trennen</button></form></section>
+      <section v-if="showSettings" id="settings" class="settings-panel" aria-labelledby="settings-title"><div class="panel-title"><h2 id="settings-title">Einstellungen</h2><button class="close" type="button" @click="showSettings = false">Schließen</button></div><div class="settings-grid"><div><h3>Benachrichtigungen</h3><label class="check"><input type="checkbox" :checked="tracker.settings.sound" @change="tracker.setSound(($event.target as HTMLInputElement).checked)"> Sound</label><label class="check"><input type="checkbox" :checked="tracker.settings.notifications" @change="tracker.setNotifications(($event.target as HTMLInputElement).checked)"> Desktop-Benachrichtigungen</label></div><div><h3>Timer zurücksetzen</h3><div class="button-row"><button class="secondary" type="button" @click="tracker.resetTimer('fish')">Angeln</button><button class="secondary" type="button" @click="tracker.resetTimer('pack')">Kartenpack</button><button class="secondary" type="button" @click="tracker.reset()">Alles zurücksetzen</button></div></div><div><h3>Demo</h3><p>Probiere den Tracker mit simulierten Daten aus.</p><button class="secondary" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.startDemo()">{{ tracker.mode === 'demo' ? 'Demo beenden' : 'Demo starten' }}</button></div></div></section>
+      <details class="details"><summary>Aktivität &amp; Warteschlange <ChevronDown :size="17" aria-hidden="true" /></summary><div class="details-content"><div><span>Fänge</span><strong>{{ tracker.stats.fish }}</strong></div><div><span>Packs</span><strong>{{ tracker.stats.pack }}</strong></div><div><span>Nightcoins erhalten</span><strong>{{ tracker.stats.nightcoins }}</strong></div><p>{{ tracker.queue === 'fish' ? 'Angeln: in der Warteschlange' : tracker.queue === 'pack' ? 'Pack: in der Warteschlange' : tracker.queue === 'ambiguous' ? 'In der Warteschlange · Aktion unbekannt' : 'Warteschlangenstatus unbekannt' }}</p></div></details>
+      <footer>ANNT <span>·</span> Für die Nightwolf-Community</footer>
+    </main>
   </div>
 </template>
