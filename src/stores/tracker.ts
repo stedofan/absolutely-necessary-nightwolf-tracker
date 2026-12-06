@@ -19,7 +19,7 @@ export const useTrackerStore = defineStore('tracker', () => {
   let socket: WebSocket | null = null
   let reconnectTimer: number | undefined
   let pending: Pending[] = []
-  let wanted = false
+  const wanted = ref(false)
   let retries = 0
   let demoTimer: number | undefined
   let demoSnapshot: { username: string; fish: typeof fish.value; pack: typeof pack.value; stats: typeof stats.value } | null = null
@@ -31,6 +31,7 @@ export const useTrackerStore = defineStore('tracker', () => {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
     if (saved && typeof saved === 'object') {
       if (typeof saved.username === 'string') username.value = saved.username
+      wanted.value = saved.reconnect === true && /^[a-z0-9_]{1,25}$/i.test(username.value)
       for (const action of ['fish', 'pack'] as const) {
         const state = saved[action]
         if (state && (state.lastAt === null || Number.isFinite(state.lastAt)) && (state.readyAt === null || Number.isFinite(state.readyAt))) {
@@ -43,9 +44,9 @@ export const useTrackerStore = defineStore('tracker', () => {
     }
   } catch { /* Storage can be unavailable or corrupted. */ }
 
-  watch([username, fish, pack, stats, settings], () => {
+  watch([username, fish, pack, stats, settings, wanted], () => {
     if (mode.value === 'demo') return
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ username: username.value, fish: fish.value, pack: pack.value, stats: stats.value, settings: settings.value })) } catch { /* The tracker remains usable without storage. */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ username: username.value, fish: fish.value, pack: pack.value, stats: stats.value, settings: settings.value, reconnect: wanted.value })) } catch { /* The tracker remains usable without storage. */ }
   }, { deep: true, flush: 'sync' })
 
   function notify(action: Action) {
@@ -142,7 +143,7 @@ export const useTrackerStore = defineStore('tracker', () => {
   }
 
   function openSocket() {
-    if (!wanted || mode.value !== 'live') return
+    if (!wanted.value || mode.value !== 'live') return
     status.value = retries ? 'reconnecting' : 'connecting'
     try {
       const current = new WebSocket('wss://irc-ws.chat.twitch.tv:443')
@@ -158,7 +159,7 @@ export const useTrackerStore = defineStore('tracker', () => {
         socket = null
         pending = []
         invalidateReadiness()
-        if (!wanted) { status.value = 'disconnected'; return }
+        if (!wanted.value) { status.value = 'disconnected'; return }
         status.value = 'reconnecting'
         reconnectTimer = window.setTimeout(openSocket, Math.min(30_000, 1000 * 2 ** Math.min(retries++, 5)))
       }
@@ -175,7 +176,7 @@ export const useTrackerStore = defineStore('tracker', () => {
     announced.clear()
   }
   function disconnect() {
-    wanted = false
+    wanted.value = false
     clearTimeout(reconnectTimer)
     socket?.close()
     socket = null
@@ -191,7 +192,7 @@ export const useTrackerStore = defineStore('tracker', () => {
     if (username.value.toLowerCase() !== normalized) { fish.value = cooldown(null); pack.value = cooldown(null); stats.value = { fish: 0, pack: 0, nightcoins: 0 }; announced.clear() }
     username.value = normalized
     mode.value = 'live'
-    wanted = true
+    wanted.value = true
     retries = 0
     openSocket()
   }
@@ -242,5 +243,6 @@ export const useTrackerStore = defineStore('tracker', () => {
   }
   function resetTimer(action: Action) { (action === 'fish' ? fish : pack).value = cooldown(null); pending = pending.filter(item => item.action !== action); if (queue.value === action) queue.value = null; announced.delete(action) }
   function reset() { resetTimer('fish'); resetTimer('pack'); stats.value = { fish: 0, pack: 0, nightcoins: 0 } }
+  if (wanted.value) openSocket()
   return { username, status, mode, fish, pack, stats, settings, queue, now, connect, disconnect, startDemo, stopDemo, setSound, setNotifications, reset, resetTimer }
 })

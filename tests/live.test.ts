@@ -17,6 +17,86 @@ class FakeSocket {
   }
 }
 
+describe('connection restoration', () => {
+  let saved: string | null
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100_000)
+    vi.stubGlobal('window', globalThis)
+    vi.stubGlobal('WebSocket', FakeSocket)
+    saved = null
+    vi.stubGlobal('localStorage', {
+      getItem: () => saved,
+      setItem: (_key: string, value: string) => { saved = value },
+    })
+    setActivePinia(createPinia())
+  })
+  afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  it('reconnects an active session after reload and keeps cooldowns uncertain', () => {
+    const first = useTrackerStore()
+    first.connect('Stedofan')
+    const originalSocket = FakeSocket.current
+    originalSocket.receive('1', 'Stedofan', '!fish')
+    originalSocket.receive('2', 'nightwolf_ger_bot', 'Stedofan fängt: Karpfen und bekommt 100 Nightcoins.')
+    setActivePinia(createPinia())
+    const restored = useTrackerStore()
+    expect(restored.username).toBe('stedofan')
+    expect(restored.status).toBe('connecting')
+    expect(FakeSocket.current).not.toBe(originalSocket)
+    expect(restored.fish.readyAt).toBe(1_900_000)
+    expect(restored.fish.uncertain).toBe(true)
+    expect(restored.pack.readyAt).toBeNull()
+    expect(restored.pack.uncertain).toBe(true)
+    FakeSocket.current.onopen?.()
+    expect(FakeSocket.current.sent).toHaveLength(2)
+    expect(FakeSocket.current.sent[0]).toBe('CAP REQ :twitch.tv/tags')
+    expect(FakeSocket.current.sent[1]).toMatch(/^NICK justinfan\d+$/)
+    restored.disconnect()
+  })
+
+  it('does not reconnect after an explicit disconnect', () => {
+    const first = useTrackerStore()
+    first.connect('Stedofan')
+    first.disconnect()
+    const originalSocket = FakeSocket.current
+    setActivePinia(createPinia())
+    const restored = useTrackerStore()
+    expect(restored.username).toBe('stedofan')
+    expect(restored.status).toBe('disconnected')
+    expect(FakeSocket.current).toBe(originalSocket)
+  })
+
+  it('does not reconnect a live session after entering demo mode', () => {
+    const first = useTrackerStore()
+    first.connect('Stedofan')
+    first.startDemo()
+    const originalSocket = FakeSocket.current
+    setActivePinia(createPinia())
+    const restored = useTrackerStore()
+    expect(restored.mode).toBe('live')
+    expect(restored.username).toBe('stedofan')
+    expect(restored.status).toBe('disconnected')
+    expect(FakeSocket.current).toBe(originalSocket)
+  })
+
+  it.each([
+    null,
+    '{',
+    JSON.stringify({ username: 'stedofan' }),
+    JSON.stringify({ username: 'stedofan', reconnect: 'true' }),
+    JSON.stringify({ username: 'bad name', reconnect: true }),
+    JSON.stringify({ reconnect: true }),
+  ])('does not reconnect missing or invalid saved state: %s', value => {
+    saved = value
+    const originalSocket = FakeSocket.current
+    const restored = useTrackerStore()
+    expect(restored.status).toBe('disconnected')
+    expect(FakeSocket.current).toBe(originalSocket)
+  })
+})
+
 describe('live IRC events', () => {
   beforeEach(() => {
     vi.useFakeTimers()

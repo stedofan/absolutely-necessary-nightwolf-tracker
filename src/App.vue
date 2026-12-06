@@ -3,6 +3,9 @@ import { computed, nextTick, ref } from 'vue'
 import { Fish, Package, Settings, ChevronDown, ExternalLink } from 'lucide-vue-next'
 import { useTrackerStore } from './stores/tracker'
 
+declare const __APP_VERSION__: string
+const appVersion = __APP_VERSION__
+
 const tracker = useTrackerStore()
 const username = ref(tracker.username)
 const showSettings = ref(false)
@@ -85,7 +88,7 @@ async function connect() {
       <section v-if="!showOnboarding" class="connect" aria-labelledby="connect-title"><div><h2 id="connect-title">Mit dem Stream verbinden</h2><p>Nur mitlesen. Kein Twitch-Login nötig.</p><p v-if="tracker.status === 'reconnecting'" role="status">Verbindung unterbrochen. Ein neuer Versuch läuft; du kannst auch trennen und erneut verbinden.</p></div><form class="connect-form" @submit.prevent="connect"><label class="sr-only" for="username">Twitch-Benutzername</label><input id="username" v-model="username" autocomplete="username" placeholder="Dein Twitch-Benutzername" pattern="@?[A-Za-z0-9_]{1,25}" title="1 bis 25 Buchstaben, Zahlen oder Unterstriche" :disabled="isConnected"><button v-if="!isConnected" class="primary" type="submit" :disabled="!username.trim()">Verbinden</button><button v-else class="secondary" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.disconnect()">Trennen</button></form></section>
       <section v-if="showSettings" id="settings" class="settings-panel" aria-labelledby="settings-title"><div class="panel-title"><h2 id="settings-title">Einstellungen</h2><button class="close" type="button" @click="showSettings = false">Schließen</button></div><div class="settings-grid"><div><h3>Benachrichtigungen</h3><label class="check"><input type="checkbox" :checked="tracker.settings.sound" @change="tracker.setSound(($event.target as HTMLInputElement).checked)"> Sound</label><label class="check"><input type="checkbox" :checked="tracker.settings.notifications" @change="tracker.setNotifications(($event.target as HTMLInputElement).checked)"> Desktop-Benachrichtigungen</label></div><div><h3>Timer zurücksetzen</h3><div class="button-row"><button class="secondary" type="button" @click="tracker.resetTimer('fish')">Angeln</button><button class="secondary" type="button" @click="tracker.resetTimer('pack')">Kartenpack</button><button class="secondary" type="button" @click="tracker.reset()">Alles zurücksetzen</button></div></div><div><h3>Demo</h3><p>Probiere den Tracker mit simulierten Daten aus.</p><button class="secondary" type="button" @click="tracker.mode === 'demo' ? tracker.stopDemo() : tracker.startDemo()">{{ tracker.mode === 'demo' ? 'Demo beenden' : 'Demo starten' }}</button></div></div></section>
       <details class="details"><summary>Aktivität &amp; Warteschlange <ChevronDown :size="17" aria-hidden="true" /></summary><div class="details-content"><div><span>Fänge</span><strong>{{ tracker.stats.fish }}</strong></div><div><span>Packs</span><strong>{{ tracker.stats.pack }}</strong></div><div><span>Nightcoins erhalten</span><strong>{{ tracker.stats.nightcoins }}</strong></div><p>{{ tracker.queue === 'fish' ? 'Angeln: in der Warteschlange' : tracker.queue === 'pack' ? 'Pack: in der Warteschlange' : tracker.queue === 'ambiguous' ? 'In der Warteschlange · Aktion unbekannt' : 'Warteschlangenstatus unbekannt' }}</p></div></details>
-      <footer>ANNT <span>·</span> Für die Nightwolf-Community</footer>
+      <footer>ANNT <span>·</span> Für die Nightwolf-Community <span>·</span> Version {{ appVersion }}</footer>
     </main>
   </div>
 </template>
