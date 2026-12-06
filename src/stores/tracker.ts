@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { associateReply, canNotifyReady, cooldown, markUncertain, parseBotReply, parseCommand, parseIrcMessage, QUEUE_WINDOW, REPLY_WINDOW, type Action, type Pending } from '../core/tracker'
+import { associateReply, canNotifyReady, cooldown, COOLDOWN, isHypeReset, markUncertain, parseBotReply, parseCommand, parseIrcMessage, QUEUE_WINDOW, REPLY_WINDOW, type Action, type Pending } from '../core/tracker'
 
 const STORAGE_KEY = 'annt-tracker-v1'
 type Status = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
@@ -25,6 +25,7 @@ export const useTrackerStore = defineStore('tracker', () => {
   let demoSnapshot: { username: string; fish: typeof fish.value; pack: typeof pack.value; stats: typeof stats.value } | null = null
   const announced = new Set<Action>()
   const seenIds = new Set<string>()
+  const revisions: Record<Action, number> = { fish: 0, pack: 0 }
 
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
@@ -83,15 +84,30 @@ export const useTrackerStore = defineStore('tracker', () => {
     }
     const at = Date.now()
     // ponytail: queued commands expire after two hours; use verified queue lifetime if available.
-    pending = pending.filter(item => at - item.at <= (item.queued ? QUEUE_WINDOW : REPLY_WINDOW))
+    pending = pending.filter(item => at - (item.queuedAt ?? item.at) <= (item.queuedAt === undefined ? REPLY_WINDOW : QUEUE_WINDOW))
+    if (isHypeReset(message.login, message.text)) {
+      for (const item of pending) item.beforeReset ??= { at, revision: revisions[item.action] }
+      for (const action of ['fish', 'pack'] as const) {
+        const target = action === 'fish' ? fish : pack
+        if (!target.value.uncertain && target.value.readyAt !== null && target.value.readyAt > at) {
+          target.value = { ...target.value, readyAt: at }
+          announced.delete(action)
+        }
+      }
+      return
+    }
     const command = parseCommand(message.text)
-    if (command) { pending.push({ username: message.login, action: command, at }); return }
+    if (command) {
+      if (message.login === username.value.toLowerCase()) revisions[command]++
+      pending.push({ username: message.login, action: command, at })
+      return
+    }
     const reply = parseBotReply(message.login, message.text)
     if (!reply) return
     const index = associateReply(pending, reply, at)
     if (reply.kind === 'queue') {
       const candidates = pending.filter(item => item.username === reply.username)
-      for (const item of candidates) { item.queued = true; item.at = at }
+      for (const item of candidates) item.queuedAt = at
       if (reply.username === username.value.toLowerCase() && candidates.length) queue.value = index >= 0 ? pending[index]!.action : 'ambiguous'
       return
     }
@@ -100,20 +116,26 @@ export const useTrackerStore = defineStore('tracker', () => {
       const request = pending.splice(index, 1)[0]!
       if (request.username !== username.value.toLowerCase()) return
       const target = request.action === 'fish' ? fish : pack
-      target.value = { ...target.value, readyAt: at + reply.remaining, uncertain: false }
+      const stale = request.beforeReset && request.beforeReset.revision !== revisions[request.action]
+      revisions[request.action]++
+      if (!stale) target.value = request.beforeReset ? markUncertain(target.value) : { ...target.value, readyAt: at + reply.remaining, uncertain: false }
       if (queue.value === request.action || !pending.some(item => item.username === request.username)) queue.value = null
-      announced.delete(request.action)
+      if (!stale) announced.delete(request.action)
       return
     }
     if (reply.username !== username.value.toLowerCase()) return
-    if (index >= 0) pending.splice(index, 1)
+    const request = index >= 0 ? pending.splice(index, 1)[0]! : null
+    if (!request) pending = pending.filter(item => item.username !== reply.username || item.action !== reply.action)
     if (queue.value === reply.action || !pending.some(item => item.username === reply.username)) queue.value = null
     const target = reply.action === 'fish' ? fish : pack
     if (reply.kind === 'trash') {
       target.value = { ...target.value, lastResult: reply.result }
       return
     }
-    target.value = { ...cooldown(at), lastResult: reply.result }
+    const reset = request?.beforeReset
+    const confirmedReset = reset && request && reset.revision === revisions[reply.action] && request.at + COOLDOWN > reset.at
+    target.value = { ...(request ? reset ? confirmedReset ? { ...target.value, lastAt: request.at, readyAt: reset.at, uncertain: false } : target.value : cooldown(request.at) : markUncertain(target.value)), lastResult: reply.result }
+    revisions[reply.action]++
     stats.value[reply.action]++
     stats.value.nightcoins += reply.coins
     announced.delete(reply.action)

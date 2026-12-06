@@ -1,5 +1,5 @@
 export type Action = 'fish' | 'pack'
-export interface Pending { username: string; action: Action; at: number; queued?: boolean }
+export interface Pending { username: string; action: Action; at: number; queuedAt?: number; beforeReset?: { at: number; revision: number } }
 export type Reply = { username: string; action: Action; kind: 'success'; coins: number; result: string } | { username: string; action: 'fish'; kind: 'trash'; result: string } | { username: string; action: null; kind: 'queue' } | { username: string; action: null; kind: 'cooldown'; remaining: number }
 export const COOLDOWN = 30 * 60 * 1000
 export const REPLY_WINDOW = 30_000
@@ -30,6 +30,10 @@ export function parseCommand(text: string): Action | null {
   return match ? match[1]!.toLowerCase() as Action : null
 }
 
+export function isHypeReset(login: string, text: string): boolean {
+  return login.toLowerCase() === 'nightwolf_ger_bot' && /^Hype Train Stufe \d+! Angeln und Kartenpacks sind für alle sofort wieder frei\.$/.test(text)
+}
+
 export function parseBotReply(login: string, text: string, trustedBot = 'nightwolf_ger_bot'): Reply | null {
   if (!trustedBot || login.toLowerCase() !== trustedBot.toLowerCase()) return null
   const trash = /^([a-z0-9_]{1,25}) zieht Müll aus dem Wasser: (.+?)\. Keine Punkte\./i.exec(text)
@@ -43,6 +47,6 @@ export function parseBotReply(login: string, text: string, trustedBot = 'nightwo
 }
 
 export function associateReply(pending: Pending[], reply: Reply, now: number): number {
-  const matches = pending.flatMap((item, index) => item.username === reply.username && (reply.action === null || item.action === reply.action) && now >= item.at && now - item.at <= (item.queued ? QUEUE_WINDOW : REPLY_WINDOW) ? [index] : [])
+  const matches = pending.flatMap((item, index) => item.username === reply.username && (reply.action === null || item.action === reply.action) && now >= item.at && now - (item.queuedAt ?? item.at) <= (item.queuedAt === undefined ? REPLY_WINDOW : QUEUE_WINDOW) ? [index] : [])
   return matches.length === 1 ? matches[0]! : -1
 }
